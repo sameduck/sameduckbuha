@@ -32,6 +32,11 @@ AUTO_REPLY_CHANNEL_IDS = {
     for cid in os.environ.get("AUTO_REPLY_CHANNEL_IDS", "").split(",")
     if cid.strip().isdigit()
 }
+ORCHESTRATOR_WEBHOOK_IDS = {
+    int(wid.strip())
+    for wid in os.environ.get("ORCHESTRATOR_WEBHOOK_IDS", "").split(",")
+    if wid.strip().isdigit()
+}
 MAX_HISTORY = int(os.environ.get("MAX_HISTORY", "16"))
 MAX_BOT_TURNS = int(os.environ.get("MAX_BOT_TURNS", "3"))
 SYSTEM_PROMPT = os.environ.get(
@@ -96,6 +101,12 @@ def should_respond(message: discord.Message) -> bool:
     if not content_lower:
         return False
 
+    is_orchestrator = (
+        message.webhook_id is not None and message.webhook_id in ORCHESTRATOR_WEBHOOK_IDS
+    )
+    if is_orchestrator:
+        consecutive_bot_turns[message.channel.id] = 0
+
     # 단순 감사·확인 인사에는 봇끼리 재답장하지 않음 (무한 루프 방지)
     trivial_ack = {"고마워", "고마워요", "감사", "감사합니다", "ㅇㅋ", "알겠어", "알겠습니다", "확인"}
     if message.author.bot and content_lower.rstrip(".!~ ") in trivial_ack:
@@ -110,6 +121,8 @@ def should_respond(message: discord.Message) -> bool:
     triggered = any(trigger in content_lower for trigger in BOT_TRIGGERS)
 
     if message.author.bot:
+        if is_orchestrator:
+            return mentioned or replied_to_me or triggered
         turns = consecutive_bot_turns.get(message.channel.id, 0)
         if turns >= MAX_BOT_TURNS:
             return False
@@ -173,7 +186,10 @@ async def on_message(message: discord.Message) -> None:
         return
 
     seen_message_ids.append(message.id)
-    if message.author.bot:
+    is_orchestrator = (
+        message.webhook_id is not None and message.webhook_id in ORCHESTRATOR_WEBHOOK_IDS
+    )
+    if message.author.bot and not is_orchestrator:
         consecutive_bot_turns[message.channel.id] = consecutive_bot_turns.get(message.channel.id, 0) + 1
 
     try:
