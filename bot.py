@@ -61,7 +61,10 @@ if not DISCORD_BOT_TOKEN:
 if not GEMINI_API_KEY:
     raise SystemExit("GEMINI_API_KEY environment variable is required.")
 
-client = genai.Client(api_key=GEMINI_API_KEY)
+client = genai.Client(
+    api_key=GEMINI_API_KEY,
+    http_options=types.HttpOptions(timeout=18000),
+)
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -183,7 +186,7 @@ def call_gemini(contents: list[types.Content]) -> str:
         config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=THINKING_LEVEL)
 
     last_exc: Exception | None = None
-    for attempt in range(3):
+    for attempt in range(2):
         try:
             response = client.models.generate_content(
                 model=GEMINI_MODEL,
@@ -194,11 +197,10 @@ def call_gemini(contents: list[types.Content]) -> str:
         except Exception as exc:
             last_exc = exc
             msg = str(exc)
-            is_transient_503 = "503" in msg or "UNAVAILABLE" in msg
-            if is_transient_503 and attempt < 2:
-                delay = 3 * (attempt + 1)
-                print(f"[retry] Gemini transient 503 (attempt {attempt + 1}/2), sleeping {delay}s")
-                time.sleep(delay)
+            is_transient = any(k in msg for k in ("503", "UNAVAILABLE", "DEADLINE_EXCEEDED", "timeout", "Timeout"))
+            if is_transient and attempt < 1:
+                print("[retry] Gemini transient 503/timeout (attempt 1/1), sleeping 3s")
+                time.sleep(3)
                 continue
             raise
     if last_exc:
