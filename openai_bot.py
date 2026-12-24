@@ -43,6 +43,7 @@ ORCHESTRATOR_WEBHOOK_IDS = {
 }
 MAX_HISTORY = int(os.environ.get("MAX_HISTORY", "16"))
 MAX_BOT_TURNS = int(os.environ.get("MAX_BOT_TURNS", "3"))
+ALLOW_BOT_TO_BOT = os.environ.get("ALLOW_BOT_TO_BOT", "false").lower() in ("1", "true", "yes")
 SYSTEM_PROMPT = os.environ.get(
     "SYSTEM_PROMPT",
     (
@@ -109,9 +110,12 @@ def should_respond(message: discord.Message) -> bool:
     )
     if is_orchestrator:
         consecutive_bot_turns[message.channel.id] = 0
+        no_reply_prefixes = ("🏁", "📌", "[마감]", "[공지]", "[요약]", "[모의투자 후보]")
+        if content_lower.startswith(no_reply_prefixes) or "[no_reply]" in content_lower:
+            return False
 
     trivial_ack = {"고마워", "고마워요", "감사", "감사합니다", "ㅇㅋ", "알겠어", "알겠습니다", "확인"}
-    if message.author.bot and content_lower.rstrip(".!~ ") in trivial_ack:
+    if message.author.bot and not is_orchestrator and content_lower.rstrip(".!~ ") in trivial_ack:
         return False
 
     mentioned = bot.user in message.mentions
@@ -124,6 +128,8 @@ def should_respond(message: discord.Message) -> bool:
     group_triggered = any(trigger in content_lower for trigger in GROUP_TRIGGERS)
 
     if message.author.bot and not is_orchestrator:
+        if not ALLOW_BOT_TO_BOT:
+            return False
         turns = consecutive_bot_turns.get(message.channel.id, 0)
         if turns >= MAX_BOT_TURNS:
             return False
