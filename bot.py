@@ -136,6 +136,10 @@ def should_respond(message: discord.Message) -> bool:
     # 사람이나 총괄 웹훅이 말했을 때는 카운터 초기화
     consecutive_bot_turns[message.channel.id] = 0
 
+    # 총괄 웹훅이 특정 봇을 @멘션으로 지목했을 때는 그 봇만 응답
+    if is_orchestrator and message.mentions:
+        return mentioned
+
     if message.channel.id in AUTO_REPLY_CHANNEL_IDS:
         return True
     return mentioned or replied_to_me or triggered or group_triggered
