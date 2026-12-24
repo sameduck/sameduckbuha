@@ -22,6 +22,11 @@ BOT_TRIGGERS = [
     for t in os.environ.get("BOT_TRIGGERS", "제미나이,gemini").split(",")
     if t.strip()
 ]
+GROUP_TRIGGERS = [
+    t.strip().lower()
+    for t in os.environ.get("GROUP_TRIGGERS", "다들,모두,전부").split(",")
+    if t.strip()
+]
 ALLOWED_CHANNEL_IDS = {
     int(cid.strip())
     for cid in os.environ.get("ALLOWED_CHANNEL_IDS", "").split(",")
@@ -119,22 +124,21 @@ def should_respond(message: discord.Message) -> bool:
         and message.reference.resolved.author.id == bot.user.id
     )
     triggered = any(trigger in content_lower for trigger in BOT_TRIGGERS)
+    group_triggered = any(trigger in content_lower for trigger in GROUP_TRIGGERS)
 
-    if message.author.bot:
-        if is_orchestrator:
-            return mentioned or replied_to_me or triggered
+    if message.author.bot and not is_orchestrator:
         turns = consecutive_bot_turns.get(message.channel.id, 0)
         if turns >= MAX_BOT_TURNS:
             return False
-        # 다른 봇이 말할 때는 명시적 멘션·답장·이름 호출에만 응답
+        # 다른 봇이 말할 때는 명시적 멘션·답장·이름 호출에만 응답 (그룹 호출어 제외)
         return mentioned or replied_to_me or triggered
 
-    # 사람이 말했을 때는 카운터 초기화
+    # 사람이나 총괄 웹훅이 말했을 때는 카운터 초기화
     consecutive_bot_turns[message.channel.id] = 0
 
     if message.channel.id in AUTO_REPLY_CHANNEL_IDS:
         return True
-    return mentioned or replied_to_me or triggered
+    return mentioned or replied_to_me or triggered or group_triggered
 
 
 async def build_prompt_history(channel: discord.abc.Messageable, current: discord.Message) -> list[types.Content]:

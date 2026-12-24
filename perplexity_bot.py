@@ -23,6 +23,11 @@ BOT_TRIGGERS = [
     for t in os.environ.get("BOT_TRIGGERS", "퍼플,퍼플렉시티,perplexity,sonar").split(",")
     if t.strip()
 ]
+GROUP_TRIGGERS = [
+    t.strip().lower()
+    for t in os.environ.get("GROUP_TRIGGERS", "다들,모두,전부").split(",")
+    if t.strip()
+]
 ALLOWED_CHANNEL_IDS = {
     int(cid.strip())
     for cid in os.environ.get("ALLOWED_CHANNEL_IDS", "").split(",")
@@ -115,6 +120,7 @@ def should_respond(message: discord.Message) -> bool:
         and message.reference.resolved.author.id == bot.user.id
     )
     triggered = any(trigger in content_lower for trigger in BOT_TRIGGERS)
+    group_triggered = any(trigger in content_lower for trigger in GROUP_TRIGGERS)
 
     if message.author.bot and not is_orchestrator:
         turns = consecutive_bot_turns.get(message.channel.id, 0)
@@ -122,12 +128,12 @@ def should_respond(message: discord.Message) -> bool:
             return False
         return mentioned or replied_to_me or triggered
 
-    if not message.author.bot:
+    if not message.author.bot or is_orchestrator:
         consecutive_bot_turns[message.channel.id] = 0
 
     if message.channel.id in AUTO_REPLY_CHANNEL_IDS:
         return True
-    return mentioned or replied_to_me or triggered
+    return mentioned or replied_to_me or triggered or group_triggered
 
 
 async def build_prompt_text(
