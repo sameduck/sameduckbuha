@@ -1,6 +1,7 @@
 import asyncio
 import os
 import re
+import time
 from collections import deque
 
 import discord
@@ -181,12 +182,28 @@ def call_gemini(contents: list[types.Content]) -> str:
     if THINKING_LEVEL in {"LOW", "MEDIUM", "HIGH", "XHIGH"}:
         config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=THINKING_LEVEL)
 
-    response = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=contents,
-        config=types.GenerateContentConfig(**config_kwargs),
-    )
-    return response.text or ""
+    last_exc: Exception | None = None
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=contents,
+                config=types.GenerateContentConfig(**config_kwargs),
+            )
+            return response.text or ""
+        except Exception as exc:
+            last_exc = exc
+            msg = str(exc)
+            is_transient_503 = "503" in msg or "UNAVAILABLE" in msg
+            if is_transient_503 and attempt < 2:
+                delay = 3 * (attempt + 1)
+                print(f"[retry] Gemini transient 503 (attempt {attempt + 1}/2), sleeping {delay}s")
+                time.sleep(delay)
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+    return ""
 
 
 @bot.event
